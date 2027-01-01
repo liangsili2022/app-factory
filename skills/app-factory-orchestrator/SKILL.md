@@ -33,5 +33,6 @@ Systematic multi-agent pipeline for end-to-end software and mobile app developme
    - Scans for exposed tokens, private keys, and credential leaks.
    - Audits `docs/REVIEW.md` for unaddressed Critical/High flaws.
 4. **Gate 4: Native Shipping & Compilation Gate**
-   - Invokes host compilers (`xcodebuild`, `flutter build`, `cargo check`, etc.).
+   - Invokes a real host command (`flutter analyze`, `cargo check`, `go build ./...`, `npm run build`, or `python3 -m compileall`).
+   - An Xcode project needs an explicit build command. A skipped probe is not a pass.
    - Rejects AI self-reports; only exit code 0 permits release.

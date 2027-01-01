@@ -88,8 +88,9 @@ App Factory detects the agent CLIs below on your PATH and can export its skills 
    - Automated scan for hardcoded tokens, secret keys (`sk-...`, `ghp_...`), and credentials.
    - Audits `docs/REVIEW.md` for unresolved Critical or High defects.
 4. **Gate 4: Native Shipping & Compilation Gate**
-   - Triggers native compilers (`xcodebuild`, `flutter build`, `cargo check`, etc.).
-   - Discards agent self-reports: only host compiler exit code `0` passes.
+   - Runs a real host command (`flutter analyze`, `cargo check`, `go build ./...`, `npm run build`, or `python3 -m compileall`).
+   - An Xcode project needs an explicit `--build-cmd`. `xcodebuild -showsdks` and `npm run build --if-present` are not treated as a compile.
+   - No selected command is a failure. Only exit code `0` passes.
 
 ---
 
@@ -117,7 +118,7 @@ App Factory comes preloaded with **10 standardized, agent-agnostic skills** loca
 ### 1. Installation
 
 ```bash
-git clone https://github.com/huppy-ai/app-factory.git
+git clone https://github.com/liangsili2022/app-factory.git
 cd app-factory
 pip install -e .
 ```

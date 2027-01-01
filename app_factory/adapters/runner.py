@@ -1,8 +1,21 @@
-"""Subprocess and AI CLI execution adapter with verifiable exit codes."""
+"""Subprocess execution adapter with verifiable exit codes.
 
+Commands are argument lists. This module does not invoke a shell.
+"""
+
+import os
+import shlex
 import subprocess
 import time
 from typing import Dict, List, Optional, Tuple
+
+
+def split_command(command: str) -> List[str]:
+    """Split a command string without invoking a shell."""
+    parts = shlex.split(command, posix=(os.name != "nt"))
+    if not parts:
+        raise ValueError("Command is empty")
+    return parts
 
 
 def execute_shell(
@@ -11,13 +24,20 @@ def execute_shell(
     env: Optional[Dict[str, str]] = None,
     timeout: int = 300,
 ) -> Tuple[int, str, str, float]:
-    """Execute a command locally, capturing stdout, stderr, exit code and duration."""
+    """Execute a command locally and return exit code, stdout, stderr, duration.
+
+    `env`, when set, overlays the current environment. PATH is kept.
+    """
     start_time = time.time()
+    run_env = None
+    if env is not None:
+        run_env = os.environ.copy()
+        run_env.update(env)
     try:
         proc = subprocess.run(
             cmd,
             cwd=workdir,
-            env=env,
+            env=run_env,
             capture_output=True,
             text=True,
             timeout=timeout,

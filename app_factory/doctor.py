@@ -5,7 +5,8 @@ Supports the Top 10+ mainstream AI coding agents, core runtimes, and native comp
 
 import shutil
 import subprocess
-from typing import Dict, List, Tuple
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, List, Sequence, Tuple
 
 
 # Top 10+ Mainstream Coding Agents / AI CLIs
@@ -25,8 +26,8 @@ AI_AGENT_SPECS = [
 ]
 
 
-def check_command(cmd: str, version_arg: str = "--version") -> Tuple[bool, str]:
-    """Check if a CLI binary exists and return its version."""
+def check_command(cmd: str, version_arg: str = "--version", timeout: float = 5) -> Tuple[bool, str]:
+    """Check that a CLI runs its version command and exits 0."""
     path = shutil.which(cmd)
     if not path:
         return False, "Not found in PATH"
@@ -35,13 +36,17 @@ def check_command(cmd: str, version_arg: str = "--version") -> Tuple[bool, str]:
             [cmd, version_arg],
             capture_output=True,
             text=True,
-            timeout=5,
+            timeout=timeout,
         )
-        output = (res.stdout or res.stderr or "").strip().splitlines()
-        first_line = output[0] if output else "Available"
-        return True, first_line[:60]
-    except Exception as e:
-        return True, f"Found at {path} ({e})"
+    except subprocess.TimeoutExpired:
+        return False, f"Timed out after {timeout}s ({path})"
+    except OSError as exc:
+        return False, f"Failed to execute ({exc})"
+    output = (res.stdout or res.stderr or "").strip().splitlines()
+    first_line = output[0][:60] if output else "no version output"
+    if res.returncode != 0:
+        return False, f"Exited {res.returncode}: {first_line}"
+    return True, first_line
 
 
 def check_special_agent(name: str, primary_cmd: str, version_arg: str = "--version") -> Tuple[bool, str]:
@@ -68,30 +73,40 @@ def check_special_agent(name: str, primary_cmd: str, version_arg: str = "--versi
             except Exception:
                 pass
 
+    if desc != "Not found in PATH":
+        return False, desc
     return False, "Not found in PATH"
 
 
-def run_doctor() -> Dict[str, List[Tuple[str, bool, str]]]:
-    """Run full diagnostic checks across core runtimes, Top 10+ AI agents, and compilers."""
-    agent_checks = []
-    for name, cmd, varg in AI_AGENT_SPECS:
-        ok, desc = check_special_agent(name, cmd, varg)
-        agent_checks.append((name, ok, desc))
+def _check_named(spec: Sequence[str]) -> Tuple[str, bool, str]:
+    name, cmd, version_arg = spec
+    ok, desc = check_special_agent(name, cmd, version_arg)
+    return name, ok, desc
 
-    report = {
-        "Core Runtimes": [
-            ("Git", *check_command("git", "--version")),
-            ("Python 3", *check_command("python3", "--version")),
-            ("Node.js", *check_command("node", "--version")),
-        ],
-        "Top AI Coding Agents": agent_checks,
-        "Native Compilers & SDKs": [
-            ("Xcode CLI (xcodebuild)", *check_command("xcodebuild", "-version")),
-            ("Flutter SDK", *check_command("flutter", "--version")),
-            ("Rust (cargo)", *check_command("cargo", "--version")),
-            ("Go (go)", *check_command("go", "version")),
-        ],
-    }
+
+def run_doctor() -> Dict[str, List[Tuple[str, bool, str]]]:
+    """Run toolchain checks concurrently. Version probes that hang are failures."""
+    groups = [
+        ("Core Runtimes", [
+            ("Git", "git", "--version"),
+            ("Python 3", "python3", "--version"),
+            ("Node.js", "node", "--version"),
+        ]),
+        ("Top AI Coding Agents", list(AI_AGENT_SPECS)),
+        ("Native Compilers & SDKs", [
+            ("Xcode CLI (xcodebuild)", "xcodebuild", "-version"),
+            ("Flutter SDK", "flutter", "--version"),
+            ("Rust (cargo)", "cargo", "--version"),
+            ("Go (go)", "go", "version"),
+        ]),
+    ]
+    report: Dict[str, List[Tuple[str, bool, str]]] = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        pending = []
+        for category, specs in groups:
+            pending.append((category, [pool.submit(_check_named, spec) for spec in specs]))
+        for category, futures in pending:
+            report[category] = [item.result() for item in futures]
     return report
 
 

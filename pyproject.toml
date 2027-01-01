@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "app-factory"
-version = "1.0.0"
+version = "1.0.1"
 description = "Multi-Agent Software Factory combining gstack roles, Superpowers TDD, and host compiler verification."
 readme = "README.md"
 requires-python = ">=3.9"
