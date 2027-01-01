@@ -1,13 +1,13 @@
 # app-factory 审查报告（2027-01-01）
 
-执行者：Grok。工作树：`/Users/liangsili/orca/workspaces/app-factory/app-factory-review-20270101`。未改 `~/Developer/app-factory`。未上架、未合并、未读密钥值。
+执行者：Grok。工作树：`<local-path>`。未改 `<local-path>`。未上架、未合并、未读密钥值。
 
 ## 现状（开工时）
 
 - 分支 `app-factory-review-20270101`，HEAD `5f999aba8223d8706090bc752f5d604b776d5b13`（`docs: mark tested agents, add X cover`，2026-10-21）。
 - 与 `origin/main` 相同。`git fetch origin` 后没有超前或落后的提交。工作树干净，没有需要保留的未提交改动。
 - 远程：`https://github.com/liangsili2022/app-factory.git`。README 里的 clone 地址原先写成了 `huppy-ai/app-factory`，已改成这个远程。
-- 另一份 worktree：`/Users/liangsili/orca/app-factory` 在 `main`，同一提交。本分支未合并。
+- 另一份 worktree：`<local-path>` 在 `main`，同一提交。本分支未合并。
 - 开工时 `app-factory` 不在 PATH。测试用 `python3 -m unittest`（11 项通过）。本机没有 pytest。
 
 定位：概念验证。CLI 能做体检、初始化模板、跑 4 个本地门禁、列出并导出 10 个 skill。它不启动任何 Agent，也不形成安装、使用、付费或发布的业务闭环。
@@ -59,7 +59,7 @@
 
 本仓库实跑：
 
-- `./bin/app-factory doctor`：exit 0，墙钟 5.91 秒（修前同机约 13.34 秒）。核心运行时 3/3。Agent 6/12。Hermes 为 `Timed out after 5s (/Users/liangsili/.local/bin/hermes)`，不再画勾。Muse 现为 `Muse Code 1.5.5`。编译器 4/4。
+- `./bin/app-factory doctor`：exit 0，墙钟 5.91 秒（修前同机约 13.34 秒）。核心运行时 3/3。Agent 6/12。Hermes 为 `Timed out after 5s (<local-path>`，不再画勾。Muse 现为 `Muse Code 1.5.5`。编译器 4/4。
 - `./bin/app-factory check --path .`：exit 0。四门依次通过。Gate 2 实际跑的是 unittest（本机无 pytest）。Gate 4 实际是 `python3 -m compileall -q .`。
 - `scan_for_secrets(".")`：0 条。测试夹具里的样本用字符串拼接写进临时目录，源码树里没有连续的密钥形状。
 
