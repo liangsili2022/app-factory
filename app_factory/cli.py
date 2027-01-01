@@ -63,10 +63,33 @@ def load_skills_catalog() -> List[Dict[str, str]]:
     return catalog
 
 
-def export_skills(target_agent: str) -> None:
+def _install_skill_link(src: str, dest: str) -> bool:
+    """Symlink one skill. Refuse to delete a real file or directory."""
+    src_real = os.path.realpath(src)
+    if os.path.lexists(dest):
+        if not os.path.islink(dest):
+            return False
+        current = os.path.realpath(dest)
+        skills_root = os.path.realpath(get_skills_dir())
+        owned_link = (
+            current == src_real
+            or current.startswith(skills_root + os.sep)
+            or not os.path.exists(dest)
+        )
+        if not owned_link:
+            return False
+        os.unlink(dest)
+    try:
+        os.symlink(src_real, dest)
+    except OSError:
+        shutil.copytree(src_real, dest)
+    return True
+
+
+def export_skills(target_agent: str, home_dir: str = None) -> None:
     """Export bundled skills to target agent environments (Claude, Codex, Hermes, Cursor, all)."""
     catalog = load_skills_catalog()
-    home = os.path.expanduser("~")
+    home = home_dir or os.path.expanduser("~")
 
     targets = {
         "claude": os.path.join(home, ".claude", "skills"),
@@ -85,20 +108,17 @@ def export_skills(target_agent: str) -> None:
         dest_dir = targets[agent]
         os.makedirs(dest_dir, exist_ok=True)
         count = 0
+        skipped = 0
         for skill in catalog:
             dest_skill_dir = os.path.join(dest_dir, skill["name"])
-            if os.path.exists(dest_skill_dir) or os.path.islink(dest_skill_dir):
-                if os.path.islink(dest_skill_dir):
-                    os.unlink(dest_skill_dir)
-                else:
-                    shutil.rmtree(dest_skill_dir, ignore_errors=True)
-            try:
-                os.symlink(skill["path"], dest_skill_dir)
+            if _install_skill_link(skill["path"], dest_skill_dir):
                 count += 1
-            except Exception:
-                shutil.copytree(skill["path"], dest_skill_dir)
-                count += 1
+            else:
+                skipped += 1
+                print(f"  · Skipped {dest_skill_dir} (real file or directory, not replaced)")
         print(f"  ✓ Installed {count} skills to {dest_dir}")
+        if skipped:
+            print(f"  · Left {skipped} existing path(s) untouched")
     print("\n✓ Skill export complete.\n")
 
 
@@ -210,7 +230,7 @@ def main():
         print("\n🏭 App Factory 4-Gate Execution Run\n" + "=" * 45)
         for res in results:
             mark = "✓" if res["passed"] else "✗"
-            print(f"[{mark}] Gate {res['gate']}: {res['name']}")
+            print(f"[{mark}] {res['name']}")
             if not res["passed"]:
                 all_passed = False
                 for err in res["errors"]:
@@ -218,10 +238,10 @@ def main():
                 break
         print("=" * 45)
         if all_passed:
-            print("🚀 All 4 Quality Gates PASSED! Ready for deployment.\\n")
+            print("🚀 All 4 Quality Gates PASSED! Ready for deployment.\n")
             sys.exit(0)
         else:
-            print("🛑 Pipeline blocked at current gate. Fix findings before proceeding.\\n")
+            print("🛑 Pipeline blocked at current gate. Fix findings before proceeding.\n")
             sys.exit(1)
 
     elif args.command == "status":

@@ -20,6 +20,14 @@ class TestDoctor(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(desc, "Not found in PATH")
 
+    def test_timeout_and_nonzero_are_not_healthy(self):
+        ok, desc = check_command("sleep", "1", timeout=0.2)
+        self.assertFalse(ok)
+        self.assertIn("Timed out", desc)
+        ok, desc = check_command("python3", "-c")
+        self.assertFalse(ok)
+        self.assertIn("Exited", desc)
+
     def test_run_doctor_structure(self):
         report = run_doctor()
         self.assertIn("Core Runtimes", report)

@@ -4,5 +4,5 @@ Combines Garry Tan's gstack role disciplines, Jesse Vincent's Superpowers TDD ri
 and Hermes physical host toolchain verification into a reproducible 4-Gate lifecycle.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __author__ = "Huppy AI & Liang Sili"

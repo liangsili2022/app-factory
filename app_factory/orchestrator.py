@@ -2,8 +2,9 @@
 
 import json
 import os
+import sys
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List
 from app_factory.gates.gate1_architecture import run_gate1
 from app_factory.gates.gate2_implementation import run_gate2
 from app_factory.gates.gate3_review import run_gate3
@@ -18,13 +19,25 @@ class PipelineOrchestrator:
         self.state_file = os.path.join(self.project_dir, ".app-factory-state.json")
 
     def load_state(self) -> Dict:
-        """Load persistent pipeline state."""
+        """Load persistent pipeline state. A corrupt file is moved aside, not deleted."""
         if os.path.isfile(self.state_file):
             try:
-                with open(self.state_file, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                pass
+                with open(self.state_file, "r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+                if isinstance(data, dict):
+                    data.setdefault("current_gate", 1)
+                    data.setdefault("gate_history", {})
+                    return data
+            except (OSError, json.JSONDecodeError):
+                backup = self.state_file + ".bak"
+                try:
+                    os.replace(self.state_file, backup)
+                except OSError:
+                    pass
+                print(
+                    f"Warning: could not read {self.state_file}; moved it aside and started fresh.",
+                    file=sys.stderr,
+                )
         return {
             "current_gate": 1,
             "gate_history": {},
@@ -33,10 +46,34 @@ class PipelineOrchestrator:
         }
 
     def save_state(self, state: Dict) -> None:
-        """Save persistent pipeline state."""
+        """Save persistent pipeline state. Missing project directories are not created."""
+        if not os.path.isdir(self.project_dir):
+            return
         state["updated_at"] = time.time()
-        with open(self.state_file, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
+        with open(self.state_file, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, indent=2)
+
+    def _record(self, result: Dict) -> None:
+        """Remember one gate result. A failure clears a previous completed flag."""
+        if not os.path.isdir(self.project_dir):
+            return
+        state = self.load_state()
+        history = state.setdefault("gate_history", {})
+        history[str(result["gate"])] = {
+            "passed": result["passed"],
+            "timestamp": result["timestamp"],
+        }
+        if not result["passed"]:
+            state["current_gate"] = result["gate"]
+            state["completed"] = False
+        else:
+            try:
+                current = int(state.get("current_gate") or 1)
+            except (TypeError, ValueError):
+                current = 1
+            if result["gate"] == current and current < 4:
+                state["current_gate"] = current + 1
+        self.save_state(state)
 
     def verify_gate(self, gate_num: int, **kwargs) -> Dict:
         """Run verification for a specific gate (1 to 4)."""
@@ -57,33 +94,33 @@ class PipelineOrchestrator:
         else:
             raise ValueError(f"Invalid gate number: {gate_num}")
 
-        return {
+        result = {
             "gate": gate_num,
             "name": name,
             "passed": passed,
             "errors": errors,
             "timestamp": time.time(),
         }
+        self._record(result)
+        return result
 
     def run_all_gates(self, **kwargs) -> List[Dict]:
         """Run all 4 gates sequentially until one fails or all pass."""
-        results = []
-        state = self.load_state()
-
-        for g in range(1, 5):
-            res = self.verify_gate(g, **kwargs)
-            results.append(res)
-            state["gate_history"][str(g)] = {
-                "passed": res["passed"],
-                "timestamp": res["timestamp"],
-            }
-            if not res["passed"]:
-                state["current_gate"] = g
-                self.save_state(state)
-                break
-        else:
-            state["current_gate"] = 4
-            state["completed"] = True
+        if os.path.isdir(self.project_dir):
+            state = self.load_state()
+            state["completed"] = False
             self.save_state(state)
 
+        results = []
+        for gate_num in range(1, 5):
+            result = self.verify_gate(gate_num, **kwargs)
+            results.append(result)
+            if not result["passed"]:
+                return results
+
+        if os.path.isdir(self.project_dir):
+            state = self.load_state()
+            state["completed"] = True
+            state["current_gate"] = 4
+            self.save_state(state)
         return results
